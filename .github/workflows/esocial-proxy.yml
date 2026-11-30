@@ -17,40 +17,12 @@ jobs:
           printf '%s\n' "$SSH_KEY" > ~/.ssh/id && chmod 600 ~/.ssh/id
           ssh -i ~/.ssh/id -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20 "ubuntu@$HOST" "PROXY_PASS='$PROXY_PASS' sudo -E bash -s" <<'REMOTE'
           set -eu
-          export DEBIAN_FRONTEND=noninteractive
-          apt-get update -qq
-          apt-get install -y -qq tinyproxy curl >/dev/null
-          cat > /etc/tinyproxy/filter <<'F'
-          ^webservices\.producaorestrita\.esocial\.gov\.br$
-          ^webservices\.esocial\.gov\.br$
-          F
-          sed -i 's/^ *//' /etc/tinyproxy/filter
-          umask 077
-          cat > /etc/tinyproxy/tinyproxy.conf <<C
-          User tinyproxy
-          Group tinyproxy
-          Port 443
-          Timeout 120
-          MaxClients 20
-          LogLevel Connect
-          PidFile "/run/tinyproxy/tinyproxy.pid"
-          BasicAuth codax $PROXY_PASS
-          ConnectPort 443
-          Filter "/etc/tinyproxy/filter"
-          FilterExtended Yes
-          FilterDefaultDeny Yes
-          C
-          sed -i 's/^ *//' /etc/tinyproxy/tinyproxy.conf
-          chown root:tinyproxy /etc/tinyproxy/tinyproxy.conf && chmod 640 /etc/tinyproxy/tinyproxy.conf
-          systemctl enable tinyproxy >/dev/null 2>&1 || true
-          systemctl restart tinyproxy
-          iptables -C INPUT -p tcp --dport 443 -j ACCEPT 2>/dev/null || iptables -I INPUT 1 -p tcp --dport 443 -j ACCEPT
-          command -v netfilter-persistent >/dev/null && netfilter-persistent save >/dev/null 2>&1 || true
-          sleep 2
           systemctl is-active tinyproxy
-          ss -ltn | grep ':443 ' || { journalctl -u tinyproxy -n 20 --no-pager; exit 1; }
-          echo "pais: $(curl -s -m 10 https://ipinfo.io/country)"
-          echo "esocial via proxy: $(curl -s -m 30 -o /dev/null -w '%{http_code}' -x "http://codax:$PROXY_PASS@127.0.0.1:443" https://webservices.producaorestrita.esocial.gov.br/ || true)"
-          echo "outro site (deve falhar): $(curl -s -m 15 -o /dev/null -w '%{http_code}' -x "http://codax:$PROXY_PASS@127.0.0.1:443" https://example.com/ || true)"
-          echo "sem senha (deve falhar): $(curl -s -m 15 -o /dev/null -w '%{http_code}' -x "http://127.0.0.1:443" https://webservices.producaorestrita.esocial.gov.br/ || true)"
+          journalctl -u tinyproxy -n 25 --no-pager
+          tail -20 /var/log/tinyproxy/tinyproxy.log || true
+          echo DIRECT
+          curl -sS -m 20 -o /dev/null -w '%{http_code}\n' https://webservices.producaorestrita.esocial.gov.br/ || true
+          echo PROXY
+          curl -sS -m 20 -o /dev/null -w '%{http_code}\n' -x "http://codax:$PROXY_PASS@127.0.0.1:443" https://webservices.producaorestrita.esocial.gov.br/ || true
+          tail -20 /var/log/tinyproxy/tinyproxy.log || true
           REMOTE
