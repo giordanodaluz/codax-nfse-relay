@@ -17,12 +17,17 @@ jobs:
           printf '%s\n' "$SSH_KEY" > ~/.ssh/id && chmod 600 ~/.ssh/id
           ssh -i ~/.ssh/id -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20 "ubuntu@$HOST" "PROXY_PASS='$PROXY_PASS' sudo -E bash -s" <<'REMOTE'
           set -eu
-          systemctl is-active tinyproxy
-          journalctl -u tinyproxy -n 25 --no-pager
-          tail -20 /var/log/tinyproxy/tinyproxy.log || true
-          echo DIRECT
-          curl -sS -m 20 -o /dev/null -w '%{http_code}\n' https://webservices.producaorestrita.esocial.gov.br/ || true
-          echo PROXY
-          curl -sS -m 20 -o /dev/null -w '%{http_code}\n' -x "http://codax:$PROXY_PASS@127.0.0.1:443" https://webservices.producaorestrita.esocial.gov.br/ || true
-          tail -20 /var/log/tinyproxy/tinyproxy.log || true
+          iptables -L INPUT -n --line-numbers
+          iptables -L OUTPUT -n --line-numbers
+          ip route
+          getent ahostsv4 webservices.producaorestrita.esocial.gov.br
+          echo DIRECT-IPINFO
+          curl --noproxy '*' -4 -sS -m 8 https://ipinfo.io/country || true
+          echo DIRECT-ESOCIAL
+          curl --noproxy '*' -4 -v -m 8 https://webservices.producaorestrita.esocial.gov.br/ -o /dev/null || true
+          echo PROXY-NOSENHA
+          curl --noproxy '' -sS -m 8 -o /dev/null -w '%{http_code}\n' -x 'http://127.0.0.1:443' https://example.com || true
+          echo PROXY-AUTH
+          curl --noproxy '' -sS -m 10 -o /dev/null -w '%{http_code}\n' -x "http://codax:$PROXY_PASS@127.0.0.1:443" https://webservices.producaorestrita.esocial.gov.br/ || true
+          journalctl -u tinyproxy --since '-2 minutes' --no-pager
           REMOTE
