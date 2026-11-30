@@ -24,7 +24,7 @@ function certificateMaterial(cert, now = new Date()) {
   const chain = [leaf];
   while (!chain[chain.length - 1].isIssuer(chain[chain.length - 1])) {
     const current = chain[chain.length - 1];
-    const issuer = certs.find((c) => !chain.includes(c) && c.isIssuer(current) && c.verify(current));
+    const issuer = certs.find((c) => !chain.includes(c) && current.isIssuer(c) && c.verify(current));
     if (!issuer) break;
     chain.push(issuer);
   }
