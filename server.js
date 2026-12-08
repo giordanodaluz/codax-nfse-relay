@@ -420,6 +420,13 @@ async function serpro(op, contribuinte, periodo, dados) {
   }
   if (op === "das_payment") {
     const r = await serproCall(ctx, "Consultar", contribuinte, "PGDASD", "CONSDECLARACAO13", { periodoApuracao: periodo });
+    const responseStatus = Number(r.body?.status ?? r.status);
+    const noDeclaration = Array.isArray(r.body?.mensagens) && r.body.mensagens.length > 0
+      && r.body.mensagens.every((m) => m?.codigo === 'EntradaIncorreta-PGDASD-MSG_ISN_005');
+    if (noDeclaration && [200, 400, 404, 422].includes(Number(r.status))
+      && [200, 400, 404, 422].includes(responseStatus)) {
+      return { ok: true, state: "declaration_not_found" };
+    }
     if (r.status !== 200 || (r.body.status != null && Number(r.body.status) !== 200)) {
       return { ok: false, state: "unavailable", status: r.status };
     }

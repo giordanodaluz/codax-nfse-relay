@@ -3,12 +3,18 @@
 function parseDasPayment(official, period) {
   if (!official || !Array.isArray(official.periodos)) return 'unavailable';
   const occurrences = official.periodos.filter((p) => String(p?.periodoApuracao) === period);
-  if (occurrences.length !== 1 || !Array.isArray(occurrences[0].operacoes)) return 'unconfirmed';
+  if (occurrences.length === 0) {
+    const valid = official.periodos.every((p) => /^\d{4}(0[1-9]|1[0-2])$/.test(String(p?.periodoApuracao ?? '')) && Array.isArray(p.operacoes));
+    return valid ? 'declaration_not_found' : 'unavailable';
+  }
+  if (occurrences.length !== 1 || !Array.isArray(occurrences[0].operacoes)) return 'unavailable';
   const operations = occurrences[0].operacoes;
   const das = operations.filter((p) => p?.tipoOperacao === 'Geração de DAS' && p.indiceDas);
   const filings = operations.map((p) => p?.indiceDeclaracao).filter(Boolean);
   // Não atribuir um DAS de outra declaração, nem adivinhar entre guias distintas.
-  if (das.length !== 1 || filings.length === 0) return 'unconfirmed';
+  if (filings.length === 0) return operations.length === 0 ? 'declaration_not_found' : 'unconfirmed';
+  if (das.length === 0) return 'filed_no_das';
+  if (das.length !== 1) return 'unconfirmed';
   const index = das[0].indiceDas;
   if (!/^\d{17}$/.test(String(index.numeroDas ?? '')) || !/^\d{14}$/.test(String(index.dataHoraEmissaoDas ?? ''))) return 'unavailable';
   for (const filing of filings) {
