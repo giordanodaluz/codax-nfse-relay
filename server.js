@@ -406,6 +406,7 @@ async function serproCall(ctx, rota, contribuinte, idSistema, idServico, dados) 
   return { status: r.status, body: j };
 }
 
+const { parseDasPayment } = require('./payment-status.cjs');
 async function serpro(op, contribuinte, periodo, dados) {
   const ctx = await serproContext();
   if (op === "procuracao") {
@@ -416,6 +417,16 @@ async function serpro(op, contribuinte, periodo, dados) {
     try { lista = JSON.parse(r.body.dados || "[]"); } catch {}
     const pgdas = (Array.isArray(lista) ? lista : []).find((p) => (p.sistemas || []).some((s) => /PGDAS/i.test(s)));
     return { ok: r.status === 200, status: r.status, authorized: Boolean(pgdas), expira: pgdas?.dtexpiracao || null, mensagens: r.body.mensagens || [] };
+  }
+  if (op === "das_payment") {
+    const r = await serproCall(ctx, "Consultar", contribuinte, "PGDASD", "CONSDECLARACAO13", { periodoApuracao: periodo });
+    if (r.status !== 200 || (r.body.status != null && Number(r.body.status) !== 200)) {
+      return { ok: false, state: "unavailable", status: r.status };
+    }
+    let parsed;
+    try { parsed = typeof r.body.dados === "string" ? JSON.parse(r.body.dados) : r.body.dados; }
+    catch { return { ok: false, state: "unavailable" }; }
+    return { ok: true, state: parseDasPayment(parsed, periodo) };
   }
   if (op === "das") {
     const r = await serproCall(ctx, "Emitir", contribuinte, "PGDASD", "GERARDAS12", { periodoApuracao: periodo });
@@ -542,7 +553,7 @@ const server = http.createServer(async (req, res) => {
       for await (const chunk of req) raw += chunk;
       const { op, contribuinte, periodo, dados } = JSON.parse(raw || "{}");
       if (!contribuinte) return send(400, { error: "contribuinte ausente" });
-      if (op === "das" && !/^\d{6}$/.test(String(periodo))) return send(400, { error: "periodo AAAAMM" });
+      if (["das", "das_payment"].includes(op) && !/^\d{4}(0[1-9]|1[0-2])$/.test(String(periodo))) return send(400, { error: "periodo AAAAMM" });
       if (op === "pgdas" && (!dados || typeof dados !== "object")) return send(400, { error: "dados ausentes" });
       return send(200, await serpro(op, contribuinte, periodo, dados));
     }
